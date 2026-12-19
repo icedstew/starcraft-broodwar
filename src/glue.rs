@@ -720,7 +720,7 @@ impl Glue {
             return;
         }
         let fmt = self.glu_all.get(2).cloned().unwrap_or_default();
-        c.text = fmt.replace("%s", "internal version unknown").into_bytes();
+        c.text = fmt.replace("%s", &exe_version(&self.exe)).into_bytes();
     }
 
     /// 0x4de150: shows the current screen's palette (fades it in unless it is on) and starts
@@ -3095,6 +3095,19 @@ fn pcx_palette(d: &[u8]) -> [[u8; 3]; 256] {
         }
     }
     pal
+}
+
+/// 0x4da440: the build string 0x5122c8, "Version %d.%d.%d" (0x501abc) of the program's file
+/// version (GetFileVersionInfoA / VerQueryValueA "\": the VS_FIXEDFILEINFO's
+/// dwFileVersionMS high and low words and dwFileVersionLS high word), here found in the
+/// install's StarCraft.exe; without one it keeps its "internal version unknown".
+fn exe_version(exe: &[u8]) -> String {
+    let at = exe.windows(4).position(|w| w == 0xfeef04bdu32.to_le_bytes());
+    let word = |o: usize| at.and_then(|i| exe.get(i + o..i + o + 4)).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+    match (word(8), word(12)) {
+        (Some(ms), Some(ls)) => format!("Version {}.{}.{}", ms >> 16, ms & 0xffff, ls >> 16),
+        _ => "internal version unknown".to_string(),
+    }
 }
 
 /// FindResourceA on the install's StarCraft.exe (0x4b59a0, 0x4b5450): the named
